@@ -6,12 +6,8 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = path.resolve(here, "../../backend/tests/fixtures/sample.pdf");
 
-// A single wide desktop viewport. The application already ships checks for
-// 320 / 768 / 1440; this spec adds the 1920px case (FE-09) so the full-HD
-// layout is verified automatically instead of by eye.
 const WIDE = { width: 1920, height: 1080 };
 
-/** Fail if the page overflows horizontally at the current viewport. */
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => {
     const doc = document.documentElement;
@@ -21,11 +17,7 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-/**
- * On a 1920px screen the centred content column must stay readable rather than
- * stretching edge to edge. The layout caps at 1200px + padding, so anything
- * under ~1300px proves the width guard is in effect.
- */
+// The layout caps at 1200px + padding, so anything under ~1300px proves the guard.
 async function expectContentNotStretched(page: Page) {
   const box = await page.locator(".layout").boundingBox();
   expect(box).not.toBeNull();
@@ -57,18 +49,15 @@ test.describe("1920px full-HD adaptivity", () => {
     const username = `e2e_1920_${Date.now()}`;
     const password = "password123";
 
-    // Register (auto-login) to reach the protected home page.
     await page.goto("/register");
     await page.getByLabel("Имя пользователя").fill(username);
     await page.getByLabel("Пароль", { exact: true }).fill(password);
     await page.getByLabel("Повторите пароль").fill(password);
     await page.getByRole("button", { name: "Создать учётную запись" }).click();
 
-    // --- State 1: empty home ---
     await expect(
       page.getByRole("heading", { name: "Поиск по документам" }),
     ).toBeVisible();
-    // Core regions all render at this width.
     await expect(page.locator(".app-header")).toBeVisible();
     await expect(page.getByRole("button", { name: "Меню пользователя" })).toBeVisible();
     await expect(page.locator(".summary")).toBeVisible();
@@ -78,13 +67,11 @@ test.describe("1920px full-HD adaptivity", () => {
     await expectNoHorizontalScroll(page);
     await expectContentNotStretched(page);
 
-    // --- State 2: a ready document ---
     await page.setInputFiles('input[type="file"]', fixture);
     await expect(page.locator(".document-card .status--ready")).toBeVisible({
       timeout: 30_000,
     });
 
-    // The document-scoped filter is present once a ready document exists.
     await expect(page.locator(".search-filter__select")).toBeVisible();
 
     // The "search in document" and "delete" controls must not overlap.
@@ -103,7 +90,6 @@ test.describe("1920px full-HD adaptivity", () => {
     await expectNoHorizontalScroll(page);
     await expectContentNotStretched(page);
 
-    // --- State 3: search results ---
     await page.getByLabel("Поисковый запрос").fill("search");
     await page.getByLabel("Поисковый запрос").press("Enter");
     await expect(page.locator(".result-card").first()).toBeVisible({

@@ -1,4 +1,3 @@
-/** A thin, non-intrusive footer shown at the bottom of the main screen. */
 export default function AppFooter() {
   return (
     <footer className="app-footer">

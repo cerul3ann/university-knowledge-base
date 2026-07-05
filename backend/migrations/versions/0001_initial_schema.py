@@ -1,15 +1,5 @@
 """Initial schema: users, documents and search history.
 
-This migration provisions a clean database with per-user ownership already in
-place: every document carries an ``owner_id`` and every search history row a
-``user_id``. It is the single source of truth for the schema on a fresh
-deployment.
-
-Note on existing data: because ownership is required, this project assumes a
-clean database. There is no automatic assignment of pre-existing documents to
-a user; any document without an owner would be unreachable and should be
-re-uploaded by its owner.
-
 Revision ID: 0001_initial_schema
 Revises:
 Create Date: 2026-07-05

@@ -1,13 +1,9 @@
-"""Pydantic schemas for search results and search history."""
-
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
 
 class SearchResultItem(BaseModel):
-    """A single matching chunk returned by the search endpoint."""
-
     chunk_id: str
     file_name: str
     page: int
@@ -16,8 +12,6 @@ class SearchResultItem(BaseModel):
 
 
 class SearchResponse(BaseModel):
-    """Paginated collection of search results."""
-
     results: list[SearchResultItem]
     total: int
     page: int
@@ -26,8 +20,6 @@ class SearchResponse(BaseModel):
 
 
 class SearchHistoryItem(BaseModel):
-    """A single recorded search query."""
-
     model_config = ConfigDict(from_attributes=True)
 
     query: str
@@ -36,6 +28,4 @@ class SearchHistoryItem(BaseModel):
 
 
 class SearchSuggestions(BaseModel):
-    """Autocomplete suggestions drawn from the user's own search history."""
-
     items: list[str]

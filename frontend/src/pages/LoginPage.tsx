@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { LogIn } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
   const { user, initializing, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const notice =
+    (location.state as { notice?: string } | null)?.notice ?? null;
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -41,6 +45,12 @@ export default function LoginPage() {
 
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <h2 className="auth-card__heading">Вход в систему</h2>
+
+        {notice && !error && (
+          <p className="auth-card__notice" role="status">
+            {notice}
+          </p>
+        )}
 
         {error && (
           <p className="auth-card__error" role="alert">

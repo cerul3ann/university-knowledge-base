@@ -8,7 +8,6 @@ interface SearchHistoryProps {
   onSelect: (query: string) => void;
 }
 
-/** Decline the Russian noun "результат" to agree with a count. */
 function resultsLabel(count: number): string {
   const mod100 = count % 100;
   const mod10 = count % 10;
@@ -24,13 +23,7 @@ function resultsLabel(count: number): string {
   return `${count} результатов`;
 }
 
-/**
- * Collapse consecutive identical queries, keeping the most recent record.
- *
- * The backend intentionally keeps every executed query, but repeating the same
- * term back-to-back in the UI adds no value, so neighbouring duplicates are
- * merged here without touching the stored history.
- */
+// Collapse back-to-back identical queries for display only; stored history is untouched.
 function dedupeConsecutive(history: SearchHistoryItem[]): SearchHistoryItem[] {
   return history.filter(
     (item, index) => index === 0 || item.query !== history[index - 1].query,
@@ -49,8 +42,6 @@ export default function SearchHistory({
     return null;
   }
 
-  // Export the full stored history (not the de-duplicated view) as a CSV file
-  // built entirely on the client from the Blob the backend returns.
   const handleExport = async () => {
     setExporting(true);
     setExportError(null);

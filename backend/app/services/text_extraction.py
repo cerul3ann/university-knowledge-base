@@ -1,5 +1,3 @@
-"""Text extraction from PDF and DOCX documents."""
-
 from collections.abc import Iterator
 
 import pdfplumber
@@ -20,12 +18,6 @@ _W_PAGE_BREAK_BEFORE = qn("w:pageBreakBefore")
 
 
 def extract_pdf(file_path: str) -> list[tuple[int, str]]:
-    """Extract text from a PDF, preserving the source page number.
-
-    :param file_path: Absolute path to the PDF file.
-    :returns: A list of ``(page_number, text)`` pairs (1-based page numbers).
-    :raises ValidationError: If the file cannot be opened or parsed as PDF.
-    """
     pages: list[tuple[int, str]] = []
     try:
         with pdfplumber.open(file_path) as pdf:
@@ -33,23 +25,13 @@ def extract_pdf(file_path: str) -> list[tuple[int, str]]:
                 text = page.extract_text() or ""
                 if text.strip():
                     pages.append((number, text))
-    except Exception as exc:  # pdfplumber raises a variety of low-level errors
+    except Exception as exc:
         raise ValidationError("Не удалось прочитать PDF-файл") from exc
     return pages
 
 
 def _iter_paragraph_segments(paragraph_xml) -> Iterator[str]:
-    """Yield a paragraph's text, split on explicit page breaks.
-
-    The paragraph is walked in document order. Text nodes are accumulated into a
-    buffer; an explicit page break (``<w:br w:type="page"/>``) or Word's
-    ``<w:lastRenderedPageBreak/>`` hint flushes the buffer as a segment, so the
-    caller can start a new logical page. A single yield with the whole text means
-    the paragraph contains no page break.
-
-    :param paragraph_xml: The ``<w:p>`` lxml element of a paragraph.
-    :returns: An iterator of text segments separated by page breaks.
-    """
+    """Yield a paragraph's text, split on explicit page breaks."""
     buffer: list[str] = []
     for node in paragraph_xml.iter():
         tag = node.tag
@@ -69,35 +51,18 @@ def _iter_paragraph_segments(paragraph_xml) -> Iterator[str]:
 
 
 def extract_docx(file_path: str) -> list[tuple[int, str]]:
-    """Extract text from a DOCX file, assigning a *logical* page number.
-
-    ``python-docx`` does not expose physical page boundaries (those depend on the
-    editor, fonts and print settings), so real pagination cannot be recovered.
-    Instead, this reader honours explicit layout breaks that the author put in the
-    file — ``<w:br w:type="page"/>``, a paragraph's ``<w:pageBreakBefore/>`` and
-    Word's ``<w:lastRenderedPageBreak/>`` hint — and increments a logical page
-    counter at each one. Text before the first break is page ``1`` and every
-    following fragment gets the next number. A document without any explicit
-    break therefore stays on page ``1``, matching the previous behaviour.
-
-    :param file_path: Absolute path to the DOCX file.
-    :returns: A list of ``(page_number, text)`` pairs with sequential logical
-        page numbers, or an empty list when there is no extractable text.
-    :raises ValidationError: If the file cannot be opened or parsed as DOCX.
-    """
+    """Extract text from a DOCX file, assigning a *logical* page number."""
     try:
         document = DocxDocument(file_path)
     except Exception as exc:
         raise ValidationError("Не удалось прочитать DOCX-файл") from exc
 
-    # Text is collected per logical page; a new bucket starts at every break.
     pages: list[list[str]] = [[]]
 
     for paragraph in document.paragraphs:
         p = paragraph._p
         properties = p.find(_W_PPR)
-        # "Page break before" only starts a new page when the current one is not
-        # already empty, so a leading break never produces a blank first page.
+        # "Page break before" only starts a new page when the current one is not empty.
         if (
             properties is not None
             and properties.find(_W_PAGE_BREAK_BEFORE) is not None
@@ -107,14 +72,12 @@ def extract_docx(file_path: str) -> list[tuple[int, str]]:
 
         for position, segment in enumerate(_iter_paragraph_segments(p)):
             if position > 0:
-                # A break was encountered inside the paragraph: open a new page.
                 pages.append([])
             cleaned = segment.strip()
             if cleaned:
                 pages[-1].append(cleaned)
 
-    # Emit non-empty pages, numbering them sequentially so empty buckets left by
-    # consecutive breaks never create gaps in the reported page numbers.
+    # Number only non-empty pages so consecutive breaks leave no gaps.
     result: list[tuple[int, str]] = []
     page_number = 1
     for texts in pages:
@@ -126,13 +89,6 @@ def extract_docx(file_path: str) -> list[tuple[int, str]]:
 
 
 def extract_text(file_path: str, file_type: str) -> list[tuple[int, str]]:
-    """Dispatch extraction based on the document type.
-
-    :param file_path: Absolute path to the file on disk.
-    :param file_type: Either ``"pdf"`` or ``"docx"``.
-    :returns: A list of ``(page_number, text)`` pairs.
-    :raises ValidationError: For unsupported types or unreadable files.
-    """
     if file_type == "pdf":
         return extract_pdf(file_path)
     if file_type == "docx":

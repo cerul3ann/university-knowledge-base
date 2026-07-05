@@ -1,5 +1,3 @@
-"""FastAPI application entry point."""
-
 import logging
 from contextlib import asynccontextmanager
 
@@ -19,11 +17,6 @@ logger = logging.getLogger("app")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Create database tables and the Elasticsearch index on startup.
-
-    Skipped in test mode (``TESTING=true``) so the suite never touches real
-    PostgreSQL or Elasticsearch.
-    """
     if settings.testing:
         yield
         return
@@ -49,7 +42,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# The official assignment requires OpenAPI 3.0; pin the emitted schema version.
 app.openapi_version = "3.0.3"
 
 app.add_middleware(
@@ -70,8 +62,4 @@ app.include_router(search.router)
 
 @app.get("/metrics", include_in_schema=False)
 def metrics() -> Response:
-    """Expose Prometheus metrics in the text exposition format.
-
-    :returns: A plain-text response with the current metric values.
-    """
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

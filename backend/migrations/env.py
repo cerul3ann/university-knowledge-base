@@ -1,8 +1,4 @@
-"""Alembic migration environment.
-
-The target metadata and database URL are taken from the application itself so
-migrations always match the ORM models and the configured database.
-"""
+"""Alembic migration environment."""
 
 from logging.config import fileConfig
 
@@ -12,8 +8,6 @@ from sqlalchemy import engine_from_config, pool
 from app.core.config import settings
 from app.core.database import Base
 
-# Importing the models package registers every table on ``Base.metadata`` so
-# autogenerate and offline rendering can see the full schema.
 import app.models  # noqa: F401
 
 config = context.config

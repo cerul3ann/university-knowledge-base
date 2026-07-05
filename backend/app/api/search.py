@@ -1,5 +1,3 @@
-"""Search and search-history endpoints."""
-
 import csv
 import io
 import time
@@ -45,28 +43,10 @@ def search(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SearchResponse:
-    """Run a paginated full-text search over the current user's chunks.
-
-    :param q: Search query; must not be empty.
-    :param page: 1-based page number.
-    :param limit: Number of results per page (default 10).
-    :param document_id: Optional document UUID to restrict the search to a
-        single document owned by the current user.
-    :param source_page: Optional source page number (>= 1) to restrict the
-        search to chunks from that page; works with or without ``document_id``.
-    :param db: Database session dependency.
-    :param current_user: The authenticated user; search is scoped to them.
-    :returns: Search results with pagination metadata; an empty result list is
-        a successful response, not an error.
-    :raises ValidationError: When ``q`` is empty or whitespace.
-    :raises NotFoundError: When ``document_id`` is set but the document does not
-        belong to the current user.
-    """
     if not q or not q.strip():
         raise ValidationError("Параметр запроса 'q' не может быть пустым")
 
     if document_id is not None:
-        # Verify ownership before searching; a foreign document yields 404.
         document_service.get_owned_document(db, current_user.id, document_id)
 
     SEARCH_REQUESTS.inc()
@@ -99,13 +79,6 @@ def search_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[SearchHistoryItem]:
-    """Return the current user's most recent search queries.
-
-    :param limit: Maximum number of history records to return.
-    :param db: Database session dependency.
-    :param current_user: The authenticated user; history is scoped to them.
-    :returns: Recent search history entries for the user, newest first.
-    """
     history = search_service.get_history(db, current_user.id, limit=limit)
     return [SearchHistoryItem.model_validate(item) for item in history]
 
@@ -119,18 +92,6 @@ def export_search_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """Export the current user's full search history as a CSV file.
-
-    The CSV has a header row (``query,created_at,results_count``) and only the
-    current user's records. It is encoded as UTF-8 with a BOM so Excel opens
-    Cyrillic text correctly, and it is generated in memory (no temporary file
-    is written to disk). Only display fields are exported — never tokens,
-    owner ids or password hashes.
-
-    :param db: Database session dependency.
-    :param current_user: The authenticated user; export is scoped to them.
-    :returns: A ``text/csv`` response with a Content-Disposition attachment.
-    """
     records = search_service.get_history_for_export(db, current_user.id)
 
     buffer = io.StringIO()
@@ -145,7 +106,6 @@ def export_search_history(
             ]
         )
 
-    # Prepend a UTF-8 BOM so spreadsheet apps detect the encoding automatically.
     payload = b"\xef\xbb\xbf" + buffer.getvalue().encode("utf-8")
     return Response(
         content=payload,
@@ -166,16 +126,5 @@ def search_suggestions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SearchSuggestions:
-    """Return up to five of the user's own recent queries matching a prefix.
-
-    Suggestions come only from the current user's history via a case-insensitive
-    prefix match, newest first, without duplicates. An empty prefix returns an
-    empty list. This endpoint is read-only and never records a search.
-
-    :param q: The typed prefix; an empty or whitespace value yields no items.
-    :param db: Database session dependency.
-    :param current_user: The authenticated user; suggestions are scoped to them.
-    :returns: A :class:`SearchSuggestions` payload with the matching queries.
-    """
     items = search_service.get_suggestions(db, current_user.id, q, limit=5)
     return SearchSuggestions(items=items)

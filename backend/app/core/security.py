@@ -1,64 +1,59 @@
-"""Password hashing and JWT helpers used by the authentication layer."""
-
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 import bcrypt
 import jwt
 
 from app.core.config import settings
 
-# bcrypt truncates input silently at 72 bytes; guard against that instead of
-# letting long passwords be accepted with only their prefix verified.
-_BCRYPT_MAX_BYTES = 72
+
+class TokenClaims(NamedTuple):
+    subject: str
+    token_version: int
+
+
+# bcrypt only considers the first 72 bytes; reject longer input instead of silently truncating.
+MAX_PASSWORD_BYTES = 72
+
+
+def password_byte_length(password: str) -> int:
+    return len(password.encode("utf-8"))
+
+
+def is_password_within_byte_limit(password: str) -> bool:
+    return password_byte_length(password) <= MAX_PASSWORD_BYTES
 
 
 def hash_password(password: str) -> str:
-    """Hash a plaintext password with bcrypt.
-
-    :param password: The raw password provided by the user.
-    :returns: A salted bcrypt hash safe to persist.
-    """
-    password_bytes = password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
-    return bcrypt.hashpw(password_bytes, bcrypt.gensalt()).decode("utf-8")
+    if not is_password_within_byte_limit(password):
+        raise ValueError(
+            f"Password exceeds the {MAX_PASSWORD_BYTES}-byte bcrypt limit"
+        )
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """Check a plaintext password against a stored bcrypt hash.
-
-    :param password: The raw password provided at login.
-    :param password_hash: The stored bcrypt hash.
-    :returns: ``True`` when the password matches the hash.
-    """
-    password_bytes = password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
+    if not is_password_within_byte_limit(password):
+        return False
     try:
-        return bcrypt.checkpw(password_bytes, password_hash.encode("utf-8"))
+        return bcrypt.checkpw(
+            password.encode("utf-8"), password_hash.encode("utf-8")
+        )
     except ValueError:
-        # Malformed stored hash: treat as a failed verification.
         return False
 
 
-def create_access_token(subject: str) -> str:
-    """Create a signed JWT access token for a user id.
-
-    :param subject: The user id placed in the ``sub`` claim.
-    :returns: An encoded JWT string.
-    """
+def create_access_token(subject: str, token_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.jwt_expire_minutes
     )
-    payload = {"sub": subject, "exp": expire}
+    payload = {"sub": subject, "ver": token_version, "exp": expire}
     return jwt.encode(
         payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm
     )
 
 
-def decode_access_token(token: str) -> str | None:
-    """Decode a JWT access token and return its subject.
-
-    :param token: The encoded JWT string.
-    :returns: The user id from the ``sub`` claim, or ``None`` when the token is
-        invalid or expired.
-    """
+def decode_access_token(token: str) -> TokenClaims | None:
     try:
         payload = jwt.decode(
             token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
@@ -68,4 +63,7 @@ def decode_access_token(token: str) -> str | None:
     subject = payload.get("sub")
     if not isinstance(subject, str):
         return None
-    return subject
+    version = payload.get("ver", 0)
+    if not isinstance(version, int) or isinstance(version, bool):
+        version = 0
+    return TokenClaims(subject=subject, token_version=version)

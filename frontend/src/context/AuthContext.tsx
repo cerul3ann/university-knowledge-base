@@ -8,23 +8,35 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
+  changePassword as changePasswordRequest,
+  changeUsername as changeUsernameRequest,
   clearToken,
   fetchCurrentUser,
   login as loginRequest,
   logout as logoutRequest,
   register as registerRequest,
+  SessionExpiredError,
   setToken,
   setUnauthorizedHandler,
+  updateProfile as updateProfileRequest,
 } from "../services/api";
 import type { User } from "../types";
 
 interface AuthContextValue {
   user: User | null;
-  /** True while the initial token check is in progress. */
   initializing: boolean;
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  updateDisplayName: (displayName: string) => Promise<void>;
+  changeUsername: (
+    newUsername: string,
+    currentPassword: string,
+  ) => Promise<void>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -33,7 +45,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [initializing, setInitializing] = useState(true);
 
-  // Drop the session if any request reports an expired or invalid token.
   useEffect(() => {
     setUnauthorizedHandler(() => setUser(null));
     return () => setUnauthorizedHandler(null);
@@ -67,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(response.user);
   }, []);
 
-  // Registration is followed by an automatic login for a smooth first entry.
+  // Registration is followed by an automatic login.
   const register = useCallback(
     async (username: string, password: string) => {
       await registerRequest(username, password);
@@ -81,9 +92,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  // Drop the session when a profile request reports an expired or revoked token.
+  const runProfileRequest = useCallback(
+    async <T,>(request: () => Promise<T>): Promise<T> => {
+      try {
+        return await request();
+      } catch (err) {
+        if (err instanceof SessionExpiredError) {
+          clearToken();
+          setUser(null);
+        }
+        throw err;
+      }
+    },
+    [],
+  );
+
+  const updateDisplayName = useCallback(
+    async (displayName: string) => {
+      const updated = await runProfileRequest(() =>
+        updateProfileRequest(displayName),
+      );
+      setUser(updated);
+    },
+    [runProfileRequest],
+  );
+
+  const changeUsername = useCallback(
+    async (newUsername: string, currentPassword: string) => {
+      const updated = await runProfileRequest(() =>
+        changeUsernameRequest(newUsername, currentPassword),
+      );
+      setUser(updated);
+    },
+    [runProfileRequest],
+  );
+
+  // The backend revokes the token on password change, so drop the session.
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      await runProfileRequest(() =>
+        changePasswordRequest(currentPassword, newPassword),
+      );
+      clearToken();
+      setUser(null);
+    },
+    [runProfileRequest],
+  );
+
   const value = useMemo(
-    () => ({ user, initializing, login, register, logout }),
-    [user, initializing, login, register, logout],
+    () => ({
+      user,
+      initializing,
+      login,
+      register,
+      logout,
+      updateDisplayName,
+      changeUsername,
+      changePassword,
+    }),
+    [
+      user,
+      initializing,
+      login,
+      register,
+      logout,
+      updateDisplayName,
+      changeUsername,
+      changePassword,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

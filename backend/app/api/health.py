@@ -1,5 +1,3 @@
-"""Health check endpoint reporting dependency availability."""
-
 from fastapi import APIRouter
 
 from app.core.config import settings
@@ -13,10 +11,6 @@ router = APIRouter(tags=["health"])
 
 
 def _check_postgres() -> bool:
-    """Return whether PostgreSQL accepts a trivial query.
-
-    :returns: ``True`` if the database is reachable, otherwise ``False``.
-    """
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
@@ -26,10 +20,6 @@ def _check_postgres() -> bool:
 
 
 def _check_elasticsearch() -> bool:
-    """Return whether Elasticsearch responds to a ping.
-
-    :returns: ``True`` if Elasticsearch is reachable, otherwise ``False``.
-    """
     try:
         return bool(get_es().ping())
     except Exception:
@@ -37,10 +27,6 @@ def _check_elasticsearch() -> bool:
 
 
 def _check_redis() -> bool:
-    """Return whether Redis responds to a ping.
-
-    :returns: ``True`` if Redis is reachable, otherwise ``False``.
-    """
     try:
         return bool(get_redis().ping())
     except Exception:
@@ -49,11 +35,6 @@ def _check_redis() -> bool:
 
 @router.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
-    """Report overall application health and per-dependency availability.
-
-    :returns: A :class:`HealthResponse`; ``status`` is ``"ok"`` when every
-        dependency is reachable, otherwise ``"degraded"``.
-    """
     dependencies = [
         HealthDependency(name="postgres", available=_check_postgres()),
         HealthDependency(name="elasticsearch", available=_check_elasticsearch()),

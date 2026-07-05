@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-#
-# Download a set of openly available test PDF materials and upload them into
-# the running system through the documents API. Downloaded files are stored in
-# a temporary directory that is removed on exit and never committed to git.
-#
-# Usage:
-#   bash init.sh
-#   ./init.sh      # on Unix with the executable bit set
-#
-# The documents API requires an authenticated user, so the script obtains a
-# Bearer token before uploading. Provide credentials or a token via the
-# environment; never hard-code real secrets.
-#
-# Environment:
-#   API_URL            Base URL of the backend (default: http://localhost:8000)
-#   INIT_ACCESS_TOKEN  Ready Bearer token; if set, it is used as-is
-#   INIT_USERNAME      Username for register/login (default: init_loader)
-#   INIT_PASSWORD      Password for register/login (default: init-password)
-
 set -euo pipefail
 
 API_URL="${API_URL:-http://localhost:8000}"
@@ -35,7 +16,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Ten openly available PDF materials used to seed the knowledge base.
 URLS=(
   "https://arxiv.org/pdf/1706.03762"
   "https://arxiv.org/pdf/1810.04805"
@@ -56,8 +36,6 @@ if ! curl -fsS "${HEALTH_ENDPOINT}" >/dev/null; then
 fi
 echo "Backend доступен."
 
-# Obtain a Bearer token: use INIT_ACCESS_TOKEN if provided, otherwise register
-# (ignoring an already-exists conflict) and log in with the configured user.
 if [ -n "${INIT_ACCESS_TOKEN:-}" ]; then
   ACCESS_TOKEN="${INIT_ACCESS_TOKEN}"
   echo "Используется переданный токен доступа."
@@ -99,8 +77,7 @@ for url in "${URLS[@]}"; do
     exit 1
   fi
 
-  # On MSYS/Git Bash the bundled curl expects a native Windows path for the
-  # multipart upload; convert it when cygpath is available (no-op on Unix).
+  # Git Bash curl needs a native Windows path for the multipart upload.
   upload_path="${file_path}"
   if command -v cygpath >/dev/null 2>&1; then
     upload_path="$(cygpath -w "${file_path}")"

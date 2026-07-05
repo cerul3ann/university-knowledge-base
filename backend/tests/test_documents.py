@@ -1,5 +1,3 @@
-"""Tests for the document upload flow and listing endpoint."""
-
 import os
 from unittest.mock import patch
 
@@ -8,14 +6,6 @@ from tests.conftest import fixture_path
 
 
 def _upload(client, fixture_name: str, content_type: str, headers: dict):
-    """Upload a fixture file through the API as an authenticated user.
-
-    :param client: Test client.
-    :param fixture_name: Name of the fixture file to send.
-    :param content_type: MIME type to attach to the multipart part.
-    :param headers: Authorization headers for the request.
-    :returns: The HTTP response.
-    """
     with open(fixture_path(fixture_name), "rb") as handle:
         return client.post(
             "/api/v1/documents/upload",
@@ -25,7 +15,6 @@ def _upload(client, fixture_name: str, content_type: str, headers: dict):
 
 
 def test_upload_pdf_becomes_ready(client, auth_headers):
-    """Uploading a valid PDF parses, indexes and reaches the ready state."""
     with patch("app.services.document_service.index_chunks", return_value=3), patch(
         "app.services.document_service.invalidate_search_cache"
     ):
@@ -38,7 +27,6 @@ def test_upload_pdf_becomes_ready(client, auth_headers):
 
 
 def test_upload_docx_becomes_ready(client, auth_headers):
-    """Uploading a valid DOCX reaches the ready state."""
     with patch("app.services.document_service.index_chunks", return_value=2), patch(
         "app.services.document_service.invalidate_search_cache"
     ):
@@ -53,14 +41,12 @@ def test_upload_docx_becomes_ready(client, auth_headers):
 
 
 def test_upload_unsupported_format_rejected(client, auth_headers):
-    """Uploading an unsupported file type returns HTTP 400."""
     response = _upload(client, "unsupported.txt", "text/plain", auth_headers)
     assert response.status_code == 400
     assert "error" in response.json()
 
 
 def test_upload_empty_pdf_marked_error(client, auth_headers):
-    """A text-less PDF is stored but flagged as an error document."""
     with patch("app.services.document_service.index_chunks", return_value=0), patch(
         "app.services.document_service.invalidate_search_cache"
     ), patch("app.services.document_service.delete_document_chunks"):
@@ -70,7 +56,6 @@ def test_upload_empty_pdf_marked_error(client, auth_headers):
 
 
 def test_list_documents_newest_first(client, auth_headers):
-    """The document list is returned ordered from newest to oldest."""
     with patch("app.services.document_service.index_chunks", return_value=1), patch(
         "app.services.document_service.invalidate_search_cache"
     ):
@@ -85,7 +70,6 @@ def test_list_documents_newest_first(client, auth_headers):
 
 
 def test_delete_document_removes_record(client, auth_headers):
-    """Deleting a document returns 204 and drops it from the listing."""
     with patch("app.services.document_service.index_chunks", return_value=3), patch(
         "app.services.document_service.invalidate_search_cache"
     ):
@@ -109,7 +93,6 @@ def test_delete_document_removes_record(client, auth_headers):
 
 
 def test_delete_missing_document_returns_404(client, auth_headers):
-    """Deleting an unknown id returns the unified 404 error shape."""
     with patch("app.services.document_service.delete_document_chunks"), patch(
         "app.services.document_service.invalidate_search_cache"
     ):
@@ -121,7 +104,6 @@ def test_delete_missing_document_returns_404(client, auth_headers):
 
 
 def test_delete_document_removes_stored_file(client, auth_headers):
-    """Deleting a document removes its file from the uploads directory."""
     from app.core.config import settings
 
     with patch("app.services.document_service.index_chunks", return_value=1), patch(
@@ -141,7 +123,6 @@ def test_delete_document_removes_stored_file(client, auth_headers):
 
 
 def test_remove_stored_file_ignores_paths_outside_uploads(tmp_path):
-    """A file outside UPLOAD_DIR is never deleted (path-traversal guard)."""
     from app.services import document_service
 
     outside = tmp_path / "keep_me.pdf"

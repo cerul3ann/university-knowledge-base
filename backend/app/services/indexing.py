@@ -1,5 +1,3 @@
-"""Indexing of document chunks into Elasticsearch."""
-
 from elasticsearch.helpers import bulk
 
 from app.core.config import settings
@@ -10,14 +8,6 @@ from app.services.chunking import TextChunk
 def build_chunk_document(
     document_id: str, owner_id: str, file_name: str, chunk: TextChunk
 ) -> dict:
-    """Build a single Elasticsearch document for one text chunk.
-
-    :param document_id: UUID of the parent document.
-    :param owner_id: UUID of the user that owns the document.
-    :param file_name: Original file name of the parent document.
-    :param chunk: The chunk to represent.
-    :returns: A dict with the fields stored in the ``documents`` index.
-    """
     chunk_id = f"{document_id}_{chunk.index}"
     return {
         "_index": settings.elasticsearch_index,
@@ -34,14 +24,6 @@ def build_chunk_document(
 def index_chunks(
     document_id: str, owner_id: str, file_name: str, chunks: list[TextChunk]
 ) -> int:
-    """Index all chunks of a document into Elasticsearch.
-
-    :param document_id: UUID of the parent document.
-    :param owner_id: UUID of the user that owns the document.
-    :param file_name: Original file name of the parent document.
-    :param chunks: Chunks to index.
-    :returns: The number of successfully indexed chunks.
-    """
     ensure_index()
     es = get_es()
     actions = [
@@ -54,10 +36,6 @@ def index_chunks(
 
 
 def delete_document_chunks(document_id: str) -> None:
-    """Remove all chunks of a document from the index.
-
-    :param document_id: UUID of the document whose chunks should be deleted.
-    """
     es = get_es()
     if not es.indices.exists(index=settings.elasticsearch_index):
         return

@@ -5,12 +5,6 @@ interface DocumentSummaryProps {
   documents: DocumentItem[];
 }
 
-/**
- * A compact three-metric strip summarising the current user's documents.
- *
- * All values are derived from the already-loaded document list, so no extra
- * request is made and the numbers always reflect real data.
- */
 export default function DocumentSummary({ documents }: DocumentSummaryProps) {
   const total = documents.length;
   const ready = documents.filter((doc) => doc.status === "ready").length;

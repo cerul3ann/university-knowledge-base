@@ -4,14 +4,12 @@ import { uploadDocument } from "../services/api";
 import type { UploadItem } from "../types";
 
 interface UploadZoneProps {
-  /** Called after every upload finishes so the document list can refresh. */
   onUploaded: () => void;
 }
 
 const ALLOWED_EXTENSIONS = ["pdf", "docx"];
 const MAX_SIZE = 20 * 1024 * 1024;
 
-/** Validate a file's extension and size before sending it to the server. */
 function validateFile(file: File): string | null {
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   if (!ALLOWED_EXTENSIONS.includes(extension)) {
@@ -85,8 +83,7 @@ export default function UploadZone({ onUploaded }: UploadZoneProps) {
     void handleFiles(event.dataTransfer.files);
   };
 
-  // A finished ("ready") upload is handed over to the permanent document list,
-  // so it is filtered out here to avoid showing the file twice.
+  // Ready uploads move to the permanent document list, so hide them here.
   const visibleItems = items.filter((item) => item.status !== "ready");
 
   return (
@@ -133,12 +130,6 @@ export default function UploadZone({ onUploaded }: UploadZoneProps) {
         />
       </div>
 
-      {/*
-        Only files still in progress or failed are shown here. Once a file is
-        indexed (status "ready") it disappears from this temporary list and is
-        shown exclusively in the permanent "Загруженные документы" list, so the
-        same document is never displayed in two places at once.
-      */}
       {visibleItems.length > 0 && (
         <ul className="upload-list">
           {visibleItems.map((item, index) => (
@@ -166,7 +157,6 @@ export default function UploadZone({ onUploaded }: UploadZoneProps) {
   );
 }
 
-/** Map a status code to its Russian label. */
 function statusLabel(status: UploadItem["status"]): string {
   switch (status) {
     case "uploading":

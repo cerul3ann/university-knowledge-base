@@ -1,5 +1,3 @@
-"""ORM model describing an uploaded document and its processing status."""
-
 import enum
 import uuid
 from datetime import datetime, timezone
@@ -11,8 +9,6 @@ from app.core.database import Base
 
 
 class DocumentStatus(str, enum.Enum):
-    """Lifecycle states of a document as it is processed."""
-
     UPLOADING = "uploading"
     INDEXING = "indexing"
     READY = "ready"
@@ -20,20 +16,10 @@ class DocumentStatus(str, enum.Enum):
 
 
 def _utcnow() -> datetime:
-    """Return the current timezone-aware UTC timestamp.
-
-    :returns: Current moment as an aware :class:`datetime` in UTC.
-    """
     return datetime.now(timezone.utc)
 
 
 class Document(Base):
-    """Metadata for a single uploaded document.
-
-    The binary file itself is stored on disk (in the uploads volume); only
-    metadata is persisted here.
-    """
-
     __tablename__ = "documents"
 
     id: Mapped[str] = mapped_column(

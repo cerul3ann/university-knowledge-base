@@ -1,15 +1,9 @@
-"""Tests for Redis-backed search result caching."""
-
 from unittest.mock import MagicMock, patch
 
 from app.services import search_service
 
 
 def _es_response() -> dict:
-    """Build a fake single-hit Elasticsearch response.
-
-    :returns: A response body with one hit.
-    """
     return {
         "hits": {
             "total": {"value": 1},
@@ -30,7 +24,6 @@ def _es_response() -> dict:
 
 
 def test_identical_query_served_from_cache(db_session, fake_redis):
-    """A repeated query hits Redis instead of Elasticsearch the second time."""
     es = MagicMock()
     es.search.return_value = _es_response()
     with patch("app.services.search_service.ensure_index"), patch(
@@ -48,7 +41,6 @@ def test_identical_query_served_from_cache(db_session, fake_redis):
 
 
 def test_cache_invalidation_clears_entries(db_session, fake_redis):
-    """Invalidation removes cached entries so the next search hits ES again."""
     es = MagicMock()
     es.search.return_value = _es_response()
     with patch("app.services.search_service.ensure_index"), patch(

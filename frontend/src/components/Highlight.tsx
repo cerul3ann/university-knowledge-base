@@ -5,17 +5,11 @@ interface HighlightProps {
   query: string;
 }
 
-/** Escape characters that have a special meaning inside a regular expression. */
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * Render text with every occurrence of a query term wrapped in <mark>.
- *
- * Highlighting is done by splitting the string and rendering React nodes, so
- * the original text is never injected as raw HTML (no XSS risk).
- */
+// Splits into React nodes rather than injecting raw HTML, so there is no XSS risk.
 export default function Highlight({ text, query }: HighlightProps) {
   const terms = query
     .trim()

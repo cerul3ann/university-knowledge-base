@@ -7,15 +7,10 @@ interface SearchResultsProps {
   query: string;
   loading: boolean;
   error: string | null;
-  /** True once the user has run at least one search. */
   searched: boolean;
-  /** True when the user has at least one document ready for search. */
   hasReadyDocuments: boolean;
-  /** Neutral example queries offered before the first search. */
   suggestions: string[];
-  /** Fill the search box with a suggestion without running a search. */
   onSuggestion: (query: string) => void;
-  /** Move focus to the upload zone when there is nothing to search yet. */
   onFocusUpload: () => void;
   onPageChange: (page: number) => void;
 }
@@ -50,8 +45,6 @@ export default function SearchResults({
     );
   }
   if (!searched || !data) {
-    // Without a single ready document there is nothing to search yet, so the
-    // user is guided straight to the upload zone instead of the search hints.
     if (!hasReadyDocuments) {
       return (
         <div className="empty-state">

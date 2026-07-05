@@ -1,6 +1,7 @@
 export interface User {
   id: string;
   username: string;
+  display_name: string | null;
 }
 
 export interface LoginResponse {
@@ -41,10 +42,8 @@ export interface SearchHistoryItem {
   results_count: number;
 }
 
-/** Client-side upload state for a single file being processed. */
 export interface UploadItem {
   name: string;
-  /** uploading: request in flight; the other states mirror the server status. */
   status: DocumentStatus;
   progress: number;
   error: string | null;

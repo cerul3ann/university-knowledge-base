@@ -1,22 +1,8 @@
-"""Generate the binary test fixtures used by the backend test suite.
-
-The script depends only on the Python standard library so it can be run in any
-environment without installing extra packages. It produces a small but valid
-PDF and DOCX, an empty (text-less) document of each type, a corrupted PDF, an
-unsupported file type and a DOCX whose text uses a non-standard font.
-
-Run from the repository root::
-
-    python backend/tests/fixtures/generate_fixtures.py
-"""
-
 import os
 import zipfile
 
 FIXTURES_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# A font that is not part of the default document theme; used to prove that
-# text extraction ignores font metadata (fixture nonstandard_font.docx).
 NON_STANDARD_FONT = "Old English Text MT"
 
 # Fixed timestamp so regenerated archives are byte-for-byte reproducible.
@@ -24,11 +10,6 @@ _ZIP_DATE = (2020, 1, 1, 0, 0, 0)
 
 
 def _build_pdf(lines: list[str]) -> bytes:
-    """Build a minimal single-page PDF containing the given text lines.
-
-    :param lines: Lines of ASCII text to render on the page.
-    :returns: The complete PDF file as bytes.
-    """
     content_lines = ["BT", "/F1 14 Tf", "72 760 Td", "16 TL"]
     for line in lines:
         escaped = line.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
@@ -71,12 +52,6 @@ def _build_pdf(lines: list[str]) -> bytes:
 
 
 def _build_docx(paragraphs: list[str], font: str | None = None) -> bytes:
-    """Build a minimal valid DOCX package containing the given paragraphs.
-
-    :param paragraphs: Paragraph texts to include in the document body.
-    :param font: Optional font applied to every run via ``w:rFonts``.
-    :returns: The DOCX file as bytes.
-    """
     run_props = (
         f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/></w:rPr>'
         if font
@@ -125,16 +100,6 @@ def _build_docx(paragraphs: list[str], font: str | None = None) -> bytes:
 
 
 def _build_docx_pages(pages: list[str]) -> bytes:
-    """Build a DOCX whose pages are separated by *explicit* page breaks.
-
-    Each entry of ``pages`` becomes one paragraph; between consecutive pages a
-    run carrying ``<w:br w:type="page"/>`` is inserted. This mirrors what an
-    author does with "Insert → Page Break" and lets the DOCX reader recover a
-    logical page number per fragment.
-
-    :param pages: Text of each logical page, in order.
-    :returns: The DOCX file as bytes.
-    """
     parts: list[str] = []
     for position, text in enumerate(pages):
         if position > 0:
@@ -182,11 +147,6 @@ def _build_docx_pages(pages: list[str]) -> bytes:
 
 
 def _write(name: str, data: bytes) -> None:
-    """Write fixture bytes to ``name`` inside the fixtures directory.
-
-    :param name: File name relative to the fixtures directory.
-    :param data: File content.
-    """
     path = os.path.join(FIXTURES_DIR, name)
     with open(path, "wb") as handle:
         handle.write(data)
@@ -194,7 +154,6 @@ def _write(name: str, data: bytes) -> None:
 
 
 def main() -> None:
-    """Generate and write every fixture file."""
     _write(
         "sample.pdf",
         _build_pdf(

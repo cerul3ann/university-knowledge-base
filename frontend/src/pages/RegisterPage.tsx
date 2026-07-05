@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { UserPlus } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT } from "../services/api";
 
-/** Validate the form on the client; the server always validates as well. */
 function validate(
   username: string,
   password: string,
@@ -14,6 +14,10 @@ function validate(
   }
   if (password.length < 8) {
     return "Пароль должен быть не короче 8 символов";
+  }
+  // bcrypt only hashes the first 72 bytes, so reject longer passwords.
+  if (!isPasswordWithinByteLimit(password)) {
+    return `Пароль не должен превышать ${PASSWORD_BYTE_LIMIT} байта в UTF-8`;
   }
   if (password !== repeat) {
     return "Пароли не совпадают";

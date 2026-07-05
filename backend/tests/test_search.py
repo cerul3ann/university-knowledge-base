@@ -1,5 +1,3 @@
-"""Tests for the search endpoint, response format and history."""
-
 import uuid
 from unittest.mock import MagicMock, patch
 
@@ -10,22 +8,10 @@ from tests.conftest import register_and_login
 
 
 def _es_response(hits: list[dict], total: int) -> dict:
-    """Build a fake Elasticsearch response body.
-
-    :param hits: Pre-built hit dictionaries.
-    :param total: Total number of matches to report.
-    :returns: A dict mimicking the Elasticsearch search response shape.
-    """
     return {"hits": {"total": {"value": total}, "hits": hits}}
 
 
 def _hit(chunk_id: str, score: float) -> dict:
-    """Build a single fake Elasticsearch hit.
-
-    :param chunk_id: Chunk identifier for the hit.
-    :param score: Relevance score.
-    :returns: A hit dictionary.
-    """
     return {
         "_score": score,
         "_source": {
@@ -39,7 +25,6 @@ def _hit(chunk_id: str, score: float) -> dict:
 
 
 def test_search_response_format(client, fake_redis, auth_headers):
-    """A successful search returns the documented JSON shape."""
     es = MagicMock()
     es.search.return_value = _es_response([_hit("doc-1_0", 1.5)], total=1)
     with patch("app.services.search_service.ensure_index"), patch(
@@ -60,7 +45,6 @@ def test_search_response_format(client, fake_redis, auth_headers):
 
 
 def test_search_empty_query_returns_400(client, auth_headers):
-    """A blank query is rejected with HTTP 400."""
     response = client.get(
         "/api/v1/search", params={"q": "   "}, headers=auth_headers
     )
@@ -69,7 +53,6 @@ def test_search_empty_query_returns_400(client, auth_headers):
 
 
 def test_search_no_results_is_success(client, fake_redis, auth_headers):
-    """A query with no matches returns an empty list and HTTP 200."""
     es = MagicMock()
     es.search.return_value = _es_response([], total=0)
     with patch("app.services.search_service.ensure_index"), patch(
@@ -85,7 +68,6 @@ def test_search_no_results_is_success(client, fake_redis, auth_headers):
 
 
 def test_search_is_recorded_in_history(client, fake_redis, db_session, auth_headers):
-    """Executing a search writes a row into the search history table."""
     es = MagicMock()
     es.search.return_value = _es_response([_hit("doc-1_0", 2.0)], total=1)
     with patch("app.services.search_service.ensure_index"), patch(
@@ -104,12 +86,6 @@ def test_search_is_recorded_in_history(client, fake_redis, db_session, auth_head
 
 
 def _create_document(db, owner_id: str) -> str:
-    """Insert a ready document owned by a user and return its id.
-
-    :param db: Active database session.
-    :param owner_id: UUID of the owning user.
-    :returns: The new document's id.
-    """
     document_id = str(uuid.uuid4())
     db.add(
         Document(
@@ -128,7 +104,6 @@ def _create_document(db, owner_id: str) -> str:
 def test_search_within_own_document_filters_by_document_id(
     client, fake_redis, db_session
 ):
-    """Searching within an owned document filters ES by document and owner."""
     headers = register_and_login(client, "doc_owner")
     owner_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     document_id = _create_document(db_session, owner_id)
@@ -153,7 +128,6 @@ def test_search_within_own_document_filters_by_document_id(
 
 
 def test_search_within_foreign_document_returns_404(client, fake_redis, db_session):
-    """Filtering by another user's document is rejected with HTTP 404."""
     headers_a = register_and_login(client, "doc_a")
     headers_b = register_and_login(client, "doc_b")
     id_a = client.get("/api/v1/auth/me", headers=headers_a).json()["id"]
@@ -164,8 +138,6 @@ def test_search_within_foreign_document_returns_404(client, fake_redis, db_sessi
     with patch("app.services.search_service.ensure_index"), patch(
         "app.services.search_service.get_es", return_value=es
     ):
-        # User B may not scope a search to a document owned by user A: the
-        # response is 404 and Elasticsearch is never queried.
         response = client.get(
             "/api/v1/search",
             params={"q": "поиск", "document_id": document_of_a},
@@ -178,7 +150,6 @@ def test_search_within_foreign_document_returns_404(client, fake_redis, db_sessi
 
 
 def test_cache_key_varies_with_document_id():
-    """The Redis cache key differs for different document scopes."""
     owner = "user-1"
     all_docs = _cache_key(owner, "поиск", 1, 10, None)
     doc_a = _cache_key(owner, "поиск", 1, 10, "doc-a")
@@ -186,12 +157,10 @@ def test_cache_key_varies_with_document_id():
 
     assert all_docs != doc_a
     assert doc_a != doc_b
-    # The same inputs must still produce a stable, repeatable key.
     assert doc_a == _cache_key(owner, "поиск", 1, 10, "doc-a")
 
 
 def test_search_pagination_metadata(client, fake_redis, auth_headers):
-    """Pagination metadata is computed from total and limit."""
     es = MagicMock()
     es.search.return_value = _es_response([_hit("doc-1_0", 1.0)], total=25)
     with patch("app.services.search_service.ensure_index"), patch(
@@ -208,13 +177,7 @@ def test_search_pagination_metadata(client, fake_redis, auth_headers):
     assert body["total_pages"] == 3
 
 
-# --------------------------------------------------------------------------- #
-# Additional feature ДОП-04: page filter (source_page)
-# --------------------------------------------------------------------------- #
-
-
 def test_search_source_page_filters_es_query(client, fake_redis, auth_headers):
-    """A source_page narrows the Elasticsearch filter to that page_number."""
     es = MagicMock()
     es.search.return_value = _es_response([_hit("doc-1_0", 1.5)], total=1)
     with patch("app.services.search_service.ensure_index"), patch(
@@ -233,7 +196,6 @@ def test_search_source_page_filters_es_query(client, fake_redis, auth_headers):
 
 
 def test_cache_key_varies_with_source_page():
-    """The Redis cache key differs for different source pages."""
     owner = "user-1"
     all_pages = _cache_key(owner, "поиск", 1, 10, None, None)
     page_2 = _cache_key(owner, "поиск", 1, 10, None, 2)
@@ -247,7 +209,6 @@ def test_cache_key_varies_with_source_page():
 def test_search_source_page_in_foreign_document_returns_404(
     client, fake_redis, db_session
 ):
-    """A source_page cannot bypass ownership of a foreign document."""
     headers_a = register_and_login(client, "sp_a")
     headers_b = register_and_login(client, "sp_b")
     id_a = client.get("/api/v1/auth/me", headers=headers_a).json()["id"]
@@ -273,24 +234,16 @@ def test_search_source_page_in_foreign_document_returns_404(
 
 
 def test_search_invalid_source_page_is_rejected(client, auth_headers):
-    """A non-positive source_page is rejected with a clear client error."""
     response = client.get(
         "/api/v1/search",
         params={"q": "поиск", "source_page": 0},
         headers=auth_headers,
     )
-    # The app normalizes request-validation failures to 400; 422 is also valid.
     assert response.status_code in (400, 422)
     assert "error" in response.json()
 
 
-# --------------------------------------------------------------------------- #
-# Additional feature ДОП-05: CSV export of search history
-# --------------------------------------------------------------------------- #
-
-
 def _add_history(db, user_id: str, query: str, results_count: int = 1) -> None:
-    """Insert a search history row for a user directly into the database."""
     db.add(
         SearchHistory(user_id=user_id, query=query, results_count=results_count)
     )
@@ -298,7 +251,6 @@ def _add_history(db, user_id: str, query: str, results_count: int = 1) -> None:
 
 
 def test_history_export_contains_only_own_records(client, db_session):
-    """The CSV export includes the caller's queries and excludes others'."""
     headers_a = register_and_login(client, "csv_a")
     headers_b = register_and_login(client, "csv_b")
     id_a = client.get("/api/v1/auth/me", headers=headers_a).json()["id"]
@@ -314,7 +266,6 @@ def test_history_export_contains_only_own_records(client, db_session):
 
 
 def test_history_export_headers_and_bom(client, db_session):
-    """The export sets a CSV content type, BOM and attachment filename."""
     headers = register_and_login(client, "csv_meta")
     user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     _add_history(db_session, user_id, "единственный запрос", 1)
@@ -328,7 +279,6 @@ def test_history_export_headers_and_bom(client, db_session):
 
 
 def test_history_export_empty_history_has_header_only(client):
-    """With no history the export is a valid CSV containing only the header."""
     headers = register_and_login(client, "csv_empty")
     response = client.get("/api/v1/search/history/export", headers=headers)
     assert response.status_code == 200
@@ -337,17 +287,10 @@ def test_history_export_empty_history_has_header_only(client):
 
 
 def test_history_export_requires_auth(client):
-    """The export endpoint is protected by authentication."""
     assert client.get("/api/v1/search/history/export").status_code == 401
 
 
-# --------------------------------------------------------------------------- #
-# Additional feature ДОП-06: suggestions from personal history
-# --------------------------------------------------------------------------- #
-
-
 def test_suggestions_return_own_matching_queries(client, db_session):
-    """Suggestions match the caller's own history by case-insensitive prefix."""
     headers = register_and_login(client, "sugg_owner")
     user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     _add_history(db_session, user_id, "документация проекта")
@@ -365,7 +308,6 @@ def test_suggestions_return_own_matching_queries(client, db_session):
 
 
 def test_suggestions_exclude_other_users(client, db_session):
-    """Another user's queries never appear in the caller's suggestions."""
     headers_a = register_and_login(client, "sugg_a")
     headers_b = register_and_login(client, "sugg_b")
     id_b = client.get("/api/v1/auth/me", headers=headers_b).json()["id"]
@@ -378,7 +320,6 @@ def test_suggestions_exclude_other_users(client, db_session):
 
 
 def test_suggestions_empty_prefix_returns_empty(client, db_session):
-    """An empty prefix yields no suggestions."""
     headers = register_and_login(client, "sugg_empty")
     user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     _add_history(db_session, user_id, "что-нибудь")
@@ -390,12 +331,10 @@ def test_suggestions_empty_prefix_returns_empty(client, db_session):
 
 
 def test_suggestions_are_unique_and_capped_at_five(client, db_session):
-    """At most five unique suggestions are returned, duplicates collapsed."""
     headers = register_and_login(client, "sugg_cap")
     user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     for index in range(8):
         _add_history(db_session, user_id, f"тема {index}")
-    # A duplicate of an existing query must not create a second suggestion.
     _add_history(db_session, user_id, "тема 0")
 
     response = client.get(
@@ -407,7 +346,6 @@ def test_suggestions_are_unique_and_capped_at_five(client, db_session):
 
 
 def test_suggestions_do_not_record_history(client, db_session):
-    """Requesting suggestions must not create a new search history row."""
     headers = register_and_login(client, "sugg_norecord")
     user_id = client.get("/api/v1/auth/me", headers=headers).json()["id"]
     _add_history(db_session, user_id, "исходный запрос")

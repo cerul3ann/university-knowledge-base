@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { LogOut, UserRound } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
-/** Compact application header with brand text and the user menu. */
 export default function AppHeader() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close the dropdown when clicking anywhere outside of it.
   useEffect(() => {
     function onClickOutside(event: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
@@ -19,7 +19,12 @@ export default function AppHeader() {
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, []);
 
-  const initial = user ? user.username.charAt(0).toUpperCase() : "?";
+  const displayLabel = user?.display_name?.trim()
+    ? user.display_name
+    : (user?.username ?? "");
+  const initial = displayLabel
+    ? displayLabel.charAt(0).toUpperCase()
+    : "?";
 
   return (
     <header className="app-header">
@@ -45,7 +50,7 @@ export default function AppHeader() {
             aria-expanded={menuOpen}
             aria-label="Меню пользователя"
           >
-            <span className="user-menu__name">{user?.username}</span>
+            <span className="user-menu__name">{displayLabel}</span>
             <span className="user-menu__avatar" aria-hidden="true">
               {initial}
             </span>
@@ -53,6 +58,26 @@ export default function AppHeader() {
 
           {menuOpen && (
             <div className="user-menu__dropdown" role="menu">
+              <div className="user-menu__identity">
+                <span className="user-menu__identity-name">{displayLabel}</span>
+                {user?.display_name?.trim() && (
+                  <span className="user-menu__identity-login">
+                    @{user.username}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="user-menu__item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate("/profile");
+                }}
+                role="menuitem"
+              >
+                <UserRound size={16} aria-hidden="true" />
+                Профиль
+              </button>
               <button
                 type="button"
                 className="user-menu__logout"

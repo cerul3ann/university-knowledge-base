@@ -1,5 +1,3 @@
-"""Elasticsearch client and index management."""
-
 from elasticsearch import Elasticsearch
 
 from app.core.config import settings
@@ -36,10 +34,6 @@ INDEX_SETTINGS: dict = {
 
 
 def get_es() -> Elasticsearch:
-    """Return a lazily-created, process-wide Elasticsearch client.
-
-    :returns: A configured :class:`elasticsearch.Elasticsearch` instance.
-    """
     global _es_client
     if _es_client is None:
         _es_client = Elasticsearch(
@@ -52,7 +46,6 @@ def get_es() -> Elasticsearch:
 
 
 def ensure_index() -> None:
-    """Create the ``documents`` index with the Russian analyzer if absent."""
     es = get_es()
     if not es.indices.exists(index=settings.elasticsearch_index):
         es.indices.create(index=settings.elasticsearch_index, body=INDEX_SETTINGS)

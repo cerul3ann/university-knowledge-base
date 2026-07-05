@@ -1,11 +1,21 @@
-"""Business logic for user registration and authentication."""
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import AuthError, ConflictError, UnprocessableEntityError
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.errors import (
+    ERROR_CODE_INVALID_CURRENT_PASSWORD,
+    AuthError,
+    ConflictError,
+    UnprocessableEntityError,
+)
+from app.core.security import (
+    MAX_PASSWORD_BYTES,
+    create_access_token,
+    hash_password,
+    is_password_within_byte_limit,
+    verify_password,
+)
 from app.models import User
+from app.models.user import DISPLAY_NAME_MAX_LENGTH
 
 USERNAME_MIN_LENGTH = 3
 USERNAME_MAX_LENGTH = 50
@@ -13,17 +23,14 @@ PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 
 
-def _validate_credentials(username: str, password: str) -> None:
-    """Validate registration input, raising a localized 422 on failure.
-
-    :param username: Trimmed username to check.
-    :param password: Raw password to check.
-    :raises UnprocessableEntityError: When a field is out of the allowed range.
-    """
+def _validate_username(username: str) -> None:
     if not (USERNAME_MIN_LENGTH <= len(username) <= USERNAME_MAX_LENGTH):
         raise UnprocessableEntityError(
             "Имя пользователя должно содержать от 3 до 50 символов"
         )
+
+
+def _validate_password(password: str) -> None:
     if len(password) < PASSWORD_MIN_LENGTH:
         raise UnprocessableEntityError(
             "Пароль должен содержать не менее 8 символов"
@@ -32,18 +39,19 @@ def _validate_credentials(username: str, password: str) -> None:
         raise UnprocessableEntityError(
             "Пароль должен содержать не более 128 символов"
         )
+    # bcrypt only hashes the first 72 bytes; reject longer to avoid truncation.
+    if not is_password_within_byte_limit(password):
+        raise UnprocessableEntityError(
+            f"Пароль не должен превышать {MAX_PASSWORD_BYTES} байта в UTF-8"
+        )
+
+
+def _validate_credentials(username: str, password: str) -> None:
+    _validate_username(username)
+    _validate_password(password)
 
 
 def register_user(db: Session, username: str, password: str) -> User:
-    """Create a new user account.
-
-    :param db: Database session.
-    :param username: Desired unique username.
-    :param password: Raw password; stored only as a secure hash.
-    :returns: The created :class:`User`.
-    :raises UnprocessableEntityError: When username or password is invalid (422).
-    :raises ConflictError: When the username is already taken (HTTP 409).
-    """
     username = username.strip()
     _validate_credentials(username, password)
 
@@ -59,17 +67,6 @@ def register_user(db: Session, username: str, password: str) -> User:
 
 
 def authenticate_user(db: Session, username: str, password: str) -> User:
-    """Verify credentials and return the matching user.
-
-    The error message is intentionally neutral so it never reveals whether the
-    username exists.
-
-    :param db: Database session.
-    :param username: Submitted username.
-    :param password: Submitted raw password.
-    :returns: The authenticated :class:`User`.
-    :raises AuthError: When the username is unknown or the password is wrong.
-    """
     user = db.scalar(select(User).where(User.username == username))
     if user is None or not verify_password(password, user.password_hash):
         raise AuthError("Неверное имя пользователя или пароль")
@@ -77,9 +74,68 @@ def authenticate_user(db: Session, username: str, password: str) -> User:
 
 
 def issue_access_token(user: User) -> str:
-    """Create a signed access token for an authenticated user.
+    return create_access_token(user.id, user.token_version)
 
-    :param user: The user to issue a token for.
-    :returns: An encoded JWT access token.
-    """
-    return create_access_token(user.id)
+
+def update_display_name(db: Session, user: User, display_name: str) -> User:
+    cleaned = display_name.strip()
+    if len(cleaned) > DISPLAY_NAME_MAX_LENGTH:
+        raise UnprocessableEntityError(
+            f"Отображаемое имя должно содержать не более "
+            f"{DISPLAY_NAME_MAX_LENGTH} символов"
+        )
+    user.display_name = cleaned or None
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def change_username(
+    db: Session, user: User, new_username: str, current_password: str
+) -> User:
+    if not verify_password(current_password, user.password_hash):
+        raise AuthError(
+            "Неверный текущий пароль", code=ERROR_CODE_INVALID_CURRENT_PASSWORD
+        )
+
+    new_username = new_username.strip()
+    _validate_username(new_username)
+
+    if new_username == user.username:
+        raise UnprocessableEntityError(
+            "Новое имя пользователя совпадает с текущим"
+        )
+
+    existing = db.scalar(select(User).where(User.username == new_username))
+    if existing is not None:
+        raise ConflictError("Пользователь с таким именем уже существует")
+
+    user.username = new_username
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def change_password(
+    db: Session, user: User, current_password: str, new_password: str
+) -> User:
+    if not verify_password(current_password, user.password_hash):
+        raise AuthError(
+            "Неверный текущий пароль", code=ERROR_CODE_INVALID_CURRENT_PASSWORD
+        )
+
+    _validate_password(new_password)
+
+    if verify_password(new_password, user.password_hash):
+        raise UnprocessableEntityError(
+            "Новый пароль должен отличаться от текущего"
+        )
+
+    user.password_hash = hash_password(new_password)
+    user.token_version += 1
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user

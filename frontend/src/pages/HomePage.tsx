@@ -19,8 +19,6 @@ import type {
   SearchResponse,
 } from "../types";
 
-// Neutral example queries offered before the first search. They only prefill
-// the search box; they never run a search or fabricate results.
 const SUGGESTIONS = ["учебная практика", "документация", "поиск", "Elasticsearch"];
 
 export default function HomePage() {
@@ -32,7 +30,6 @@ export default function HomePage() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(
     null,
   );
-  // Page filter (source page) is only meaningful within a single document.
   const [sourcePage, setSourcePage] = useState<number | null>(null);
   const [searched, setSearched] = useState(false);
   const [results, setResults] = useState<SearchResponse | null>(null);
@@ -64,8 +61,7 @@ export default function HomePage() {
     }
   }, []);
 
-  // Switching the document filter always clears the page filter: a page number
-  // is only meaningful in the context of one specific document.
+  // Switching the document filter clears the page filter, which is document-scoped.
   const handleDocumentChange = useCallback((documentId: string | null) => {
     setSelectedDocumentId(documentId);
     setSourcePage(null);
@@ -74,8 +70,7 @@ export default function HomePage() {
   const handleDeleteDocument = useCallback(
     async (id: string) => {
       await deleteDocument(id);
-      // If the deleted document was the active filter, fall back to "all" and
-      // drop the page filter that only made sense for that document.
+      // If the deleted document was the active filter, fall back to "all".
       setSelectedDocumentId((current) => {
         if (current === id) {
           setSourcePage(null);
@@ -93,8 +88,7 @@ export default function HomePage() {
     void loadHistory();
   }, [loadDocuments, loadHistory]);
 
-  // Guard against a stale filter: if the selected document is no longer ready
-  // (deleted or reprocessing), reset the filter to "all documents".
+  // Reset the filter to "all" when the selected document is no longer ready.
   useEffect(() => {
     if (
       selectedDocumentId &&
@@ -155,7 +149,6 @@ export default function HomePage() {
   const handleSearchInDocument = useCallback(
     (document: DocumentItem) => {
       setSelectedDocumentId(document.id);
-      // Start from "all pages" so the scoped search is not silently narrowed.
       setSourcePage(null);
       focusSearch();
     },

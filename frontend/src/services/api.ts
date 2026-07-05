@@ -9,8 +9,32 @@ import type {
 const API_BASE = "/api/v1";
 const TOKEN_KEY = "kb_access_token";
 
-// The token lives in sessionStorage so it is cleared when the tab is closed
-// and is never persisted to disk or sent as a cookie.
+// bcrypt only considers the first 72 bytes of a password (UTF-8 bytes, not chars).
+export const PASSWORD_BYTE_LIMIT = 72;
+
+// Kept in sync with the backend message for a seamless redirect to login.
+export const SESSION_EXPIRED_MESSAGE =
+  "Сессия истекла или была отозвана. Войдите в систему снова.";
+
+const INVALID_CURRENT_PASSWORD_MESSAGE = "Неверный текущий пароль";
+
+export function passwordByteLength(password: string): number {
+  return new TextEncoder().encode(password).length;
+}
+
+export function isPasswordWithinByteLimit(password: string): boolean {
+  return passwordByteLength(password) <= PASSWORD_BYTE_LIMIT;
+}
+
+// Thrown on error code `invalid_token`, distinct from a wrong-password error.
+export class SessionExpiredError extends Error {
+  constructor(message: string = SESSION_EXPIRED_MESSAGE) {
+    super(message);
+    this.name = "SessionExpiredError";
+  }
+}
+
+// The token lives in sessionStorage so it is cleared when the tab is closed.
 export function getToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY);
 }
@@ -23,8 +47,6 @@ export function clearToken(): void {
   sessionStorage.removeItem(TOKEN_KEY);
 }
 
-// Notified whenever the server rejects the current token so the app can send
-// the user back to the login screen.
 let unauthorizedHandler: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -39,13 +61,7 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 const GENERIC_ERROR = "Произошла ошибка";
 const NETWORK_ERROR = "Не удалось связаться с сервером. Попробуйте позже";
 
-/**
- * Pull a human-readable message out of a parsed error body.
- *
- * Supports the API's unified `{ "error": { "message": ... } }` envelope as well
- * as FastAPI's default `{ "detail": ... }` shapes, returning `null` when no
- * usable text is present.
- */
+// Supports the unified `{ error: { message } }` envelope and FastAPI's `{ detail }`.
 export function extractErrorMessage(body: unknown): string | null {
   if (!body || typeof body !== "object") {
     return null;
@@ -77,7 +93,21 @@ export function extractErrorMessage(body: unknown): string | null {
   return null;
 }
 
-/** Read an error message from a response body, or `null` if it is not JSON. */
+// Clients branch on this stable code instead of parsing localized message text.
+export function extractErrorCode(body: unknown): string | null {
+  if (!body || typeof body !== "object") {
+    return null;
+  }
+  const envelope = (body as Record<string, unknown>).error;
+  if (envelope && typeof envelope === "object") {
+    const code = (envelope as Record<string, unknown>).code;
+    if (typeof code === "string" && code.trim()) {
+      return code;
+    }
+  }
+  return null;
+}
+
 async function readErrorMessage(response: Response): Promise<string | null> {
   try {
     return extractErrorMessage(await response.json());
@@ -86,17 +116,35 @@ async function readErrorMessage(response: Response): Promise<string | null> {
   }
 }
 
-/** Extract a human-readable message from a backend error response. */
+async function readErrorDetails(
+  response: Response,
+): Promise<{ message: string | null; code: string | null }> {
+  try {
+    const body = await response.json();
+    return { message: extractErrorMessage(body), code: extractErrorCode(body) };
+  } catch {
+    return { message: null, code: null };
+  }
+}
+
+// On a profile-mutation 401, `invalid_token` means an expired session; any other code is a wrong current password.
+function raiseProfileUnauthorized(code: string | null): never {
+  if (code === "invalid_token") {
+    clearToken();
+    throw new SessionExpiredError();
+  }
+  throw new Error(INVALID_CURRENT_PASSWORD_MESSAGE);
+}
+
 async function readError(response: Response): Promise<string> {
   return (await readErrorMessage(response)) ?? GENERIC_ERROR;
 }
 
-/** True for gateway statuses Nginx returns while the backend is unavailable. */
 function isBackendUnavailable(status: number): boolean {
   return status === 502 || status === 503 || status === 504;
 }
 
-/** Perform an authenticated request, handling expired sessions centrally. */
+// Performs an authenticated request, handling expired sessions centrally.
 async function authorizedFetch(
   input: string,
   init: RequestInit = {},
@@ -113,7 +161,6 @@ async function authorizedFetch(
   return response;
 }
 
-/** POST a JSON body, converting a failed fetch into a clear network error. */
 async function postJson(path: string, payload: unknown): Promise<Response> {
   try {
     return await fetch(`${API_BASE}${path}`, {
@@ -122,12 +169,10 @@ async function postJson(path: string, payload: unknown): Promise<Response> {
       body: JSON.stringify(payload),
     });
   } catch {
-    // A rejected fetch means the request never reached the server.
     throw new Error(NETWORK_ERROR);
   }
 }
 
-/** Register a new account. Does not log the user in. */
 export async function register(username: string, password: string): Promise<void> {
   const response = await postJson("/auth/register", { username, password });
   if (response.ok) {
@@ -139,7 +184,6 @@ export async function register(username: string, password: string): Promise<void
       throw new Error("Пользователь с таким именем уже существует");
     case 400:
     case 422:
-      // Surface the server's field-level message when it is available.
       throw new Error(serverMessage ?? "Проверьте правильность заполнения полей");
     default:
       if (isBackendUnavailable(response.status)) {
@@ -149,7 +193,6 @@ export async function register(username: string, password: string): Promise<void
   }
 }
 
-/** Authenticate and return the access token together with user identity. */
 export async function login(
   username: string,
   password: string,
@@ -173,7 +216,6 @@ export async function login(
   }
 }
 
-/** Return the currently authenticated user, or throw if the token is invalid. */
 export async function fetchCurrentUser(): Promise<User> {
   const response = await authorizedFetch(`${API_BASE}/auth/me`);
   if (!response.ok) {
@@ -182,7 +224,87 @@ export async function fetchCurrentUser(): Promise<User> {
   return response.json();
 }
 
-/** Invalidate the current session on the client. */
+// Unlike authorizedFetch, a 401 here is a wrong current password, so the response is returned instead of logging out.
+async function patchJson(path: string, payload: unknown): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE}${path}`, {
+      method: "PATCH",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(NETWORK_ERROR);
+  }
+}
+
+export async function updateProfile(displayName: string): Promise<User> {
+  const response = await patchJson("/auth/profile", {
+    display_name: displayName,
+  });
+  if (response.ok) {
+    return response.json();
+  }
+  const { message, code } = await readErrorDetails(response);
+  if (response.status === 401) {
+    raiseProfileUnauthorized(code);
+  }
+  if (response.status === 400 || response.status === 422) {
+    throw new Error(message ?? "Проверьте отображаемое имя");
+  }
+  throw new Error(message ?? "Не удалось сохранить имя. Попробуйте ещё раз");
+}
+
+export async function changeUsername(
+  newUsername: string,
+  currentPassword: string,
+): Promise<User> {
+  const response = await patchJson("/auth/username", {
+    new_username: newUsername,
+    current_password: currentPassword,
+  });
+  if (response.ok) {
+    return response.json();
+  }
+  const { message, code } = await readErrorDetails(response);
+  switch (response.status) {
+    case 401:
+      raiseProfileUnauthorized(code);
+    // eslint-disable-next-line no-fallthrough
+    case 409:
+      throw new Error("Пользователь с таким именем уже существует");
+    case 400:
+    case 422:
+      throw new Error(message ?? "Проверьте правильность заполнения полей");
+    default:
+      throw new Error(message ?? "Не удалось изменить логин. Попробуйте ещё раз");
+  }
+}
+
+// On success the backend revokes the token, so the caller must clear the session.
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const response = await patchJson("/auth/password", {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+  if (response.ok) {
+    return;
+  }
+  const { message, code } = await readErrorDetails(response);
+  switch (response.status) {
+    case 401:
+      raiseProfileUnauthorized(code);
+    // eslint-disable-next-line no-fallthrough
+    case 400:
+    case 422:
+      throw new Error(message ?? "Проверьте правильность заполнения полей");
+    default:
+      throw new Error(message ?? "Не удалось изменить пароль. Попробуйте ещё раз");
+  }
+}
+
 export async function logout(): Promise<void> {
   try {
     await authorizedFetch(`${API_BASE}/auth/logout`, { method: "POST" });
@@ -193,7 +315,6 @@ export async function logout(): Promise<void> {
   }
 }
 
-/** Fetch the list of the current user's documents, newest first. */
 export async function fetchDocuments(): Promise<DocumentItem[]> {
   const response = await authorizedFetch(`${API_BASE}/documents`);
   if (!response.ok) {
@@ -202,11 +323,7 @@ export async function fetchDocuments(): Promise<DocumentItem[]> {
   return response.json();
 }
 
-/**
- * Upload a single file, reporting progress through a callback.
- *
- * Uses XMLHttpRequest because the Fetch API does not expose upload progress.
- */
+// Uses XMLHttpRequest because the Fetch API does not expose upload progress.
 export function uploadDocument(
   file: File,
   onProgress: (percent: number) => void,
@@ -250,7 +367,6 @@ export function uploadDocument(
   });
 }
 
-/** Delete an uploaded document and its indexed content by id. */
 export async function deleteDocument(id: string): Promise<void> {
   const response = await authorizedFetch(`${API_BASE}/documents/${id}`, {
     method: "DELETE",
@@ -260,13 +376,7 @@ export async function deleteDocument(id: string): Promise<void> {
   }
 }
 
-/**
- * Run a paginated search query.
- *
- * When `documentId` is provided the search is limited to that single document;
- * otherwise it covers all of the current user's documents. When `sourcePage` is
- * provided the search is further limited to chunks from that page.
- */
+// Optionally scoped to a single document, and further to a single source page.
 export async function search(
   query: string,
   page: number,
@@ -292,7 +402,6 @@ export async function search(
   return response.json();
 }
 
-/** Fetch the current user's most recent search queries. */
 export async function fetchSearchHistory(): Promise<SearchHistoryItem[]> {
   const response = await authorizedFetch(`${API_BASE}/search/history`);
   if (!response.ok) {
@@ -301,12 +410,6 @@ export async function fetchSearchHistory(): Promise<SearchHistoryItem[]> {
   return response.json();
 }
 
-/**
- * Download the current user's search history as a CSV Blob.
- *
- * The backend returns a UTF-8 (BOM) CSV; the caller turns the Blob into a
- * client-side download. No CSV is ever stored by the application.
- */
 export async function exportSearchHistory(): Promise<Blob> {
   const response = await authorizedFetch(`${API_BASE}/search/history/export`);
   if (!response.ok) {
@@ -315,12 +418,7 @@ export async function exportSearchHistory(): Promise<Blob> {
   return response.blob();
 }
 
-/**
- * Fetch up to five autocomplete suggestions from the user's own history.
- *
- * Returns an empty list for short prefixes or when the request fails, so the
- * caller can treat suggestions as a best-effort enhancement.
- */
+// Returns an empty list on failure so suggestions stay a best-effort enhancement.
 export async function fetchSuggestions(prefix: string): Promise<string[]> {
   const params = new URLSearchParams({ q: prefix });
   try {

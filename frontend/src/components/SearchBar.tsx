@@ -9,20 +9,14 @@ interface SearchBarProps {
   onChange: (value: string) => void;
   onSearch: () => void;
   loading: boolean;
-  /** Ready documents the user can restrict the search to. */
   documents: DocumentItem[];
-  /** Currently selected document id, or null for "all documents". */
   selectedDocumentId: string | null;
   onDocumentChange: (documentId: string | null) => void;
-  /** Source page filter, or null for "all pages". Only used within a document. */
   sourcePage: number | null;
   onSourcePageChange: (page: number | null) => void;
-  /** Ref to the text input so other components can focus it. */
   inputRef: RefObject<HTMLInputElement>;
 }
 
-// Suggestions are only requested once the user has typed a meaningful prefix,
-// and the request is debounced to avoid a call on every keystroke.
 const MIN_PREFIX_LENGTH = 2;
 const DEBOUNCE_MS = 300;
 
@@ -41,15 +35,13 @@ export default function SearchBar({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  // Set right after a suggestion is picked so the dropdown does not immediately
-  // reopen with the very query the user just accepted.
+  // Set right after a suggestion is picked so the dropdown does not reopen with it.
   const [dismissed, setDismissed] = useState(false);
   const fieldRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
   const trimmed = value.trim();
 
-  // Debounced, best-effort fetch of history-based suggestions.
   useEffect(() => {
     if (dismissed || trimmed.length < MIN_PREFIX_LENGTH) {
       setSuggestions([]);
@@ -72,7 +64,6 @@ export default function SearchBar({
     };
   }, [trimmed, dismissed]);
 
-  // Close the dropdown when the user clicks outside the search field.
   useEffect(() => {
     if (!open) {
       return;
@@ -94,7 +85,6 @@ export default function SearchBar({
   };
 
   const applySuggestion = (suggestion: string) => {
-    // Fill the field but never auto-run the search; the user stays in control.
     onChange(suggestion);
     setDismissed(true);
     setOpen(false);
@@ -182,7 +172,6 @@ export default function SearchBar({
                       : "search-suggestions__item"
                   }
                   onMouseDown={(event) => {
-                    // Prevent the input from losing focus before we handle it.
                     event.preventDefault();
                     applySuggestion(suggestion);
                   }}

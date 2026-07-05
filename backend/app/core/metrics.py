@@ -1,5 +1,3 @@
-"""Prometheus metrics for the search endpoint."""
-
 from prometheus_client import Counter, Histogram
 
 SEARCH_REQUESTS = Counter(

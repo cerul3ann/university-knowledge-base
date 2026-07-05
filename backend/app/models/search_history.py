@@ -1,5 +1,3 @@
-"""ORM model recording executed search queries."""
-
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String
@@ -9,16 +7,10 @@ from app.core.database import Base
 
 
 def _utcnow() -> datetime:
-    """Return the current timezone-aware UTC timestamp.
-
-    :returns: Current moment as an aware :class:`datetime` in UTC.
-    """
     return datetime.now(timezone.utc)
 
 
 class SearchHistory(Base):
-    """A single executed search query and the number of results it returned."""
-
     __tablename__ = "search_history"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

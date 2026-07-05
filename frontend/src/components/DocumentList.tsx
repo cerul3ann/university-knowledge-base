@@ -5,7 +5,6 @@ import type { DocumentItem, DocumentStatus } from "../types";
 interface DocumentListProps {
   documents: DocumentItem[];
   onDelete: (id: string) => Promise<void>;
-  /** Select the document as the search filter and focus the search box. */
   onSearchInDocument: (document: DocumentItem) => void;
 }
 
@@ -16,13 +15,11 @@ const STATUS_LABELS: Record<DocumentStatus, string> = {
   error: "Ошибка",
 };
 
-/** Derive an uppercase format label (PDF/DOCX) from a file name. */
 function formatLabel(fileName: string): string {
   const extension = fileName.split(".").pop()?.toUpperCase() ?? "";
   return extension || "ФАЙЛ";
 }
 
-/** Format an ISO timestamp as a localized date and time string. */
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("ru-RU");
 }

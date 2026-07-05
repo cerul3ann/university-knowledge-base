@@ -1,5 +1,3 @@
-"""Tests for building and indexing Elasticsearch documents."""
-
 from unittest.mock import patch
 
 from app.core.config import settings
@@ -8,7 +6,6 @@ from app.services.indexing import build_chunk_document, index_chunks
 
 
 def test_build_chunk_document_fields():
-    """A built ES document carries all required metadata fields."""
     chunk = TextChunk(text="пример текста", page_number=3, index=7)
     doc = build_chunk_document("doc-123", "owner-1", "lecture.pdf", chunk)
     assert doc["_index"] == settings.elasticsearch_index
@@ -21,7 +18,6 @@ def test_build_chunk_document_fields():
 
 
 def test_index_chunks_uses_bulk():
-    """Indexing delegates to the Elasticsearch bulk helper once."""
     chunks = [
         TextChunk(text="a", page_number=1, index=0),
         TextChunk(text="b", page_number=1, index=1),
@@ -35,7 +31,6 @@ def test_index_chunks_uses_bulk():
 
 
 def test_index_chunks_empty_list():
-    """Indexing an empty chunk list indexes nothing."""
     with patch("app.services.indexing.ensure_index"), patch(
         "app.services.indexing.get_es"
     ):
