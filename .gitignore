@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+playwright-report/
+test-results/
+
+# Environment and secrets
+.env
+
+# Uploaded files (kept out of version control)
+backend/uploads/
+backend/tests/_uploads/
+
+# OS / editor
+.DS_Store
+*.log
+
+# Temporary documents downloaded by init.sh
+init_tmp/
