@@ -87,14 +87,24 @@ docker compose up --build
 
 ## CI/CD (GitHub Actions)
 
-`.github/workflows/ci.yml`, запуск на `push`/`pull_request` в ветку `main`.
-Три параллельных/связанных job:
+`.github/workflows/ci.yml`, запуск на `push` и `pull_request` в ветку `main`, а
+также вручную через `workflow_dispatch` (GitHub Actions → Run workflow). На
+верхнем уровне заданы минимальные права `permissions: contents: read`, а также
+`concurrency` с `cancel-in-progress: true` — новый запуск в ту же ветку отменяет
+предыдущий устаревший. Для каждой job задан `timeout-minutes: 10`. Три
+параллельных/связанных job:
 
 | Job | Шаги |
 | --- | --- |
-| `backend` | setup Python 3.12 → установка зависимостей → `ruff check app tests` → `pytest --cov=app --cov-report=term-missing` (с `TESTING=true`) |
-| `frontend` | setup Node 20 → `npm install` → `npm run typecheck` → `npm run build` |
-| `docker` | (после `backend` и `frontend`) сборка образов backend и frontend |
+| `backend` | setup Python 3.12 (`cache: pip` по `backend/requirements.txt`) → установка зависимостей → `ruff check app tests` → `pytest --cov=app --cov-report=term-missing --cov-fail-under=50` (с `TESTING=true`) |
+| `frontend` | setup Node 20 (`cache: npm` по `frontend/package-lock.json`) → `npm ci` → `npm run typecheck` → `npm run build` |
+| `docker` | (после `backend` и `frontend`) `docker compose config` → `docker compose build backend frontend` |
+
+Порог покрытия зафиксирован флагом `--cov-fail-under=50` строго по официальному
+минимуму задания (не ниже 50 %). Установка frontend-зависимостей выполняется
+через `npm ci` от `package-lock.json` — воспроизводимо и без изменения версий.
+Docker job сначала валидирует конфигурацию Compose, затем собирает образы
+`backend` и `frontend` (образы не публикуются, стек в CI не поднимается).
 
 Backend-тесты выполняются в тестовом режиме (`TESTING=true`): FastAPI-lifecycle
 не инициализирует реальные PostgreSQL и Elasticsearch, а сами тесты используют
